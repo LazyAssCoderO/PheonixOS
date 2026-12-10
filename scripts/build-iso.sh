@@ -9,17 +9,14 @@ OUT_ISO="$(pwd)/build/lunariaglass-wine-amd64.iso"
 rm -rf "$WORK_DIR"
 mkdir -p "$CHROOT_DIR" "$ISO_DIR/boot/grub" "$(pwd)/build"
 
-# 1. Bootstrap minimal Ubuntu 24.04 (noble) base system
-debootstrap --arch=amd64 noble "$CHROOT_DIR" http://archive.ubuntu.com/ubuntu/
+# 1. Fast minbase bootstrap (much smaller/faster than full debootstrap)
+debootstrap --variant=minbase --arch=amd64 noble "$CHROOT_DIR" http://archive.ubuntu.com/ubuntu/
 
-# 2. Configure APT sources for universe (needed for openbox, picom, wine)
 cat << 'EOF' > "$CHROOT_DIR/etc/apt/sources.list"
-deb http://archive.ubuntu.com/ubuntu/ noble main restricted universe multiverse
-deb http://archive.ubuntu.com/ubuntu/ noble-updates main restricted universe multiverse
-deb http://security.ubuntu.com/ubuntu/ noble-security main restricted universe multiverse
+deb http://archive.ubuntu.com/ubuntu/ noble main universe
+deb http://archive.ubuntu.com/ubuntu/ noble-updates main universe
 EOF
 
-# Prevent daemons from trying to start during chroot install
 cat << 'EOF' > "$CHROOT_DIR/usr/sbin/policy-rc.d"
 #!/bin/sh
 exit 101
@@ -41,17 +38,16 @@ trap cleanup EXIT
 
 export DEBIAN_FRONTEND=noninteractive
 
-chroot "$CHROOT_DIR" apt-get update
-chroot "$CHROOT_DIR" apt-get install -y --no-install-recommends \
-  linux-image-generic \
+# 2. Lean package install (no extra firmware/recommends)
+chroot "$CHROOT_DIR" apt-get update -qq
+chroot "$CHROOT_DIR" apt-get install -y -qq --no-install-recommends \
+  linux-image-virtual \
   live-boot \
   xserver-xorg-core \
   xserver-xorg-video-fbdev \
-  xserver-xorg-video-vesa \
-  xserver-xorg-input-all \
+  xserver-xorg-input-libinput \
   xinit \
   openbox \
-  picom \
   python3 \
   python3-tk \
   wine \
@@ -60,15 +56,16 @@ chroot "$CHROOT_DIR" apt-get install -y --no-install-recommends \
   fonts-dejavu-core
 
 rm -f "$CHROOT_DIR/usr/sbin/policy-rc.d"
+chroot "$CHROOT_DIR" apt-get clean
+rm -rf "$CHROOT_DIR/var/lib/apt/lists/*"
 
-# 3. Install LunariaGlass OS shell & auto-login on tty1
+# 3. Install LunariaGlass shell & auto-login on tty1
 mkdir -p "$CHROOT_DIR/opt/lunariaglass"
 cp -r os-shell/* "$CHROOT_DIR/opt/lunariaglass/"
 
 cat << 'EOF' > "$CHROOT_DIR/etc/skel/.xinitrc"
 #!/bin/sh
 xsetroot -solid "#070b16"
-picom --backend xrender -b 2>/dev/null || true
 openbox &
 exec python3 /opt/lunariaglass/lunaria_shell.py
 EOF
@@ -80,7 +77,6 @@ if [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
 fi
 EOF
 
-# Create live user 'lunaria' with passwordless sudo and auto-login
 chroot "$CHROOT_DIR" useradd -m -s /bin/bash -G sudo lunaria || true
 echo "lunaria:lunaria" | chroot "$CHROOT_DIR" chpasswd
 echo "lunaria ALL=(ALL) NOPASSWD:ALL" > "$CHROOT_DIR/etc/sudoers.d/lunaria"
@@ -93,22 +89,22 @@ ExecStart=
 ExecStart=-/sbin/agetty --autologin lunaria --noclear %I $TERM
 EOF
 
-# 4. Copy kernel & initrd to ISO live folder and squash rootfs
+# 4. Package ISO with fast gzip compression
 mkdir -p "$ISO_DIR/live"
 cp "$CHROOT_DIR"/boot/vmlinuz-* "$ISO_DIR/live/vmlinuz"
 cp "$CHROOT_DIR"/boot/initrd.img-* "$ISO_DIR/live/initrd"
 
-mksquashfs "$CHROOT_DIR" "$ISO_DIR/live/filesystem.squashfs" -comp xz -e boot
+mksquashfs "$CHROOT_DIR" "$ISO_DIR/live/filesystem.squashfs" -comp gzip -b 256K -e boot
 
 cat << 'EOF' > "$ISO_DIR/boot/grub/grub.cfg"
 set timeout=2
 set default=0
 
-menuentry "LunariaGlass OS (Liquid Glass + Wine)" {
+menuentry "LunariaGlass OS (Fast Build)" {
     linux /live/vmlinuz boot=live quiet splash
     initrd /live/initrd
 }
 EOF
 
 grub-mkrescue -o "$OUT_ISO" "$ISO_DIR"
-echo "ISO built successfully at $OUT_ISO"
+echo "Done: $OUT_ISO"
