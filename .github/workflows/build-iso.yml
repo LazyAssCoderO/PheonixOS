@@ -13,22 +13,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install live-build and ISO dependencies
+      - name: Install ISO packaging tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            live-build \
-            debootstrap \
             squashfs-tools \
             xorriso \
-            isolinux \
-            syslinux-common \
             grub-pc-bin \
-            grub-efi-amd64-bin \
-            mtools
+            mtools \
+            wget \
+            ca-certificates
 
       - name: Build LunariaGlass Live ISO
         run: |
+          sed -i 's/\r$//' scripts/build-iso.sh
           chmod +x scripts/build-iso.sh
           sudo ./scripts/build-iso.sh
 
