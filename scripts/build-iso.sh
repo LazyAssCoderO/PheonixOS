@@ -4,7 +4,6 @@ set -euo pipefail
 mkdir -p build/lb
 cd build/lb
 
-# Build native Ubuntu 24.04 (noble) 64-bit Live system so debootstrap/chroot succeeds cleanly
 lb config \
   --mode ubuntu \
   --architecture amd64 \
@@ -17,12 +16,10 @@ lb config \
   --iso-application "LunariaGlass OS" \
   --iso-volume "LUNARIAGLASS"
 
-# Package list: Minimal Xorg + Openbox + Python3/Tk + Wine + Audio + Network
 mkdir -p config/package-lists
 cat << 'EOF' > config/package-lists/lunariaglass.list.chroot
 ubuntu-standard
 casper
-lupin-casper
 discover
 laptop-detect
 os-prober
@@ -41,14 +38,12 @@ python3-tk
 python3-pil
 python3-pil.imagetk
 wine
-wine64
 wget
 curl
 ca-certificates
 fonts-dejavu-core
 EOF
 
-# Copy custom LunariaGlass UI shell and autostart hooks
 mkdir -p config/includes.chroot/opt/lunariaglass
 cp -r ../../os-shell/* config/includes.chroot/opt/lunariaglass/
 
@@ -68,7 +63,6 @@ if [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
 fi
 EOF
 
-# Helper command to launch Windows .exe apps
 mkdir -p config/includes.chroot/usr/local/bin
 cat << 'EOF' > config/includes.chroot/usr/local/bin/lunaria-run-exe
 #!/usr/bin/env bash
