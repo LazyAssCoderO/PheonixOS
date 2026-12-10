@@ -1,0 +1,40 @@
+name: Build LunariaGlass Linux + Wine ISO
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install live-build and ISO dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            live-build \
+            debootstrap \
+            squashfs-tools \
+            xorriso \
+            isolinux \
+            syslinux-common \
+            grub-pc-bin \
+            grub-efi-amd64-bin \
+            mtools
+
+      - name: Build LunariaGlass Live ISO
+        run: |
+          chmod +x scripts/build-iso.sh
+          sudo ./scripts/build-iso.sh
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LunariaGlassOS-Wine-amd64
+          path: build/lunariaglass-wine-amd64.iso
+          retention-days: 14
