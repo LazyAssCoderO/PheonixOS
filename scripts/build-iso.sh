@@ -7,15 +7,23 @@ ROOTFS="$WORK_DIR/rootfs"
 ISO_DIR="$WORK_DIR/iso"
 OUT_ISO="$REPO_ROOT/build/lunariaglass-wine-amd64.iso"
 
+echo "[1/5] Preparing directories..."
 rm -rf "$WORK_DIR"
 mkdir -p "$ROOTFS" "$ISO_DIR/boot/grub" "$REPO_ROOT/build"
 
+echo "[2/5] Downloading Alpine minirootfs..."
 ALPINE_VER="3.20"
 ALPINE_FULL="3.20.3"
-wget -q "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/releases/x86_64/alpine-minirootfs-${ALPINE_FULL}-x86_64.tar.gz" -O "$WORK_DIR/alpine.tar.gz"
+wget -nv "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/releases/x86_64/alpine-minirootfs-${ALPINE_FULL}-x86_64.tar.gz" -O "$WORK_DIR/alpine.tar.gz"
 tar -xzf "$WORK_DIR/alpine.tar.gz" -C "$ROOTFS"
 
+echo "[3/5] Installing packages inside Alpine rootfs..."
 cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+cat << EOF > "$ROOTFS/etc/apk/repositories"
+https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/main
+https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/community
+EOF
+
 mount --bind /dev "$ROOTFS/dev"
 mount -t proc proc "$ROOTFS/proc"
 mount -t sysfs sys "$ROOTFS/sys"
@@ -28,10 +36,11 @@ cleanup() {
 trap cleanup EXIT
 
 chroot "$ROOTFS" /bin/sh -c '
-  apk update
-  apk add --no-cache linux-lts xorg-server xf86-video-fbdev xf86-input-libinput xinit openbox python3 py3-tkinter font-dejavu
+  apk update && \
+  apk add --no-cache linux-lts xorg-server xf86-video-fbdev xf86-input-libinput xinit openbox python3 python3-tkinter font-dejavu
 '
 
+echo "[4/5] Copying LunariaGlass UI and configuring auto-start..."
 mkdir -p "$ROOTFS/opt/lunariaglass"
 if [ -d "$REPO_ROOT/os-shell" ]; then
   cp -r "$REPO_ROOT/os-shell/." "$ROOTFS/opt/lunariaglass/"
@@ -56,15 +65,13 @@ EOF
 
 sed -i 's|^tty1::respawn:.*|tty1::respawn:/sbin/getty -n -l /bin/sh 38400 tty1|' "$ROOTFS/etc/inittab"
 
-# Unmount virtual filesystems before squashing rootfs
 umount -lf "$ROOTFS/dev" 2>/dev/null || true
 umount -lf "$ROOTFS/proc" 2>/dev/null || true
 umount -lf "$ROOTFS/sys" 2>/dev/null || true
 
-mkdir -p "$ISO_DIR/boot"
+echo "[5/5] Building bootable ISO..."
 cp "$ROOTFS/boot/vmlinuz-lts" "$ISO_DIR/boot/vmlinuz"
 cp "$ROOTFS/boot/initramfs-lts" "$ISO_DIR/boot/initramfs"
-
 mksquashfs "$ROOTFS" "$ISO_DIR/boot/rootfs.sfs" -comp gzip -b 256K -e boot
 
 cat << 'EOF' > "$ISO_DIR/boot/grub/grub.cfg"
