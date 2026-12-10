@@ -20,9 +20,6 @@ mkdir -p config/package-lists
 cat << 'EOF' > config/package-lists/lunariaglass.list.chroot
 ubuntu-standard
 casper
-discover
-laptop-detect
-os-prober
 linux-generic
 xserver-xorg-core
 xserver-xorg-video-all
@@ -30,7 +27,6 @@ xserver-xorg-input-all
 xinit
 openbox
 picom
-pulseaudio
 alsa-utils
 network-manager
 python3
